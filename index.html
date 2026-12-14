@@ -1,0 +1,106 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#09090d">
+  <title>EL_sakr TOP 1 AI</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-icon">🦅</span>
+    <div>
+      <h2>EL_sakr <span>AI</span></h2>
+      <small>INTELLIGENT SOLVER</small>
+    </div>
+  </div>
+  <div class="status">
+    <span class="dot"></span>
+    جاهز
+  </div>
+</header>
+
+<main class="main">
+
+  <section class="hero">
+    <div class="crown">👑</div>
+    <h1>EL_sakr <span>TOP 1 AI</span></h1>
+    <p>مساعدك الذكي للإجابة عن الأسئلة</p>
+    <div class="line"></div>
+  </section>
+
+  <section class="workspace">
+
+    <div class="section-title">
+      <span>✦</span>
+      اطرح سؤالك
+    </div>
+
+    <textarea
+      id="question"
+      placeholder="اكتب سؤالك هنا وسأساعدك في الإجابة..."
+    ></textarea>
+
+    <div class="tools">
+      <label class="upload">
+        📎 إرفاق صورة
+        <input type="file" id="imageInput" accept="image/*" hidden>
+      </label>
+
+      <button class="clear" onclick="clearQuestion()">
+        🗑 مسح
+      </button>
+    </div>
+
+    <div id="imagePreview"></div>
+
+    <div class="examples">
+      <p>⚡ جرب تسأل عن:</p>
+      <div class="chips">
+        <button onclick="setQuestion('اشرح لي قانون نيوتن الأول')">🔬 العلوم</button>
+        <button onclick="setQuestion('حل المعادلة: 2x + 5 = 15')">➗ الرياضيات</button>
+        <button onclick="setQuestion('ما أسباب قيام الحضارة المصرية القديمة؟')">📚 التاريخ</button>
+      </div>
+    </div>
+
+    <button class="answer-btn" id="answerBtn" onclick="solveQuestion()">
+      ✨ احصل على الإجابة
+    </button>
+
+  </section>
+
+  <section class="answer-section">
+    <div class="answer-heading">
+      <span>✦</span>
+      إجابة الذكاء الاصطناعي
+    </div>
+
+    <div id="result" class="result">
+      <div class="robot">🤖</div>
+      <p>إجابتك ستظهر هنا...</p>
+      <small>EL_sakr AI جاهز لمساعدتك</small>
+    </div>
+  </section>
+
+  <section class="features">
+    <div>🏆<small>ذكاء اصطناعي</small></div>
+    <div>⚡<small>سرعة الإجابة</small></div>
+    <div>🌐<small>عربي وإنجليزي</small></div>
+    <div>🛡️<small>واجهة آمنة</small></div>
+  </section>
+
+</main>
+
+<footer>
+  <h3>🦅 EL_sakr TOP 1 AI</h3>
+  <p>POWERED BY INTELLIGENCE</p>
+  <small>© 2026 جميع الحقوق محفوظة</small>
+</footer>
+
+<script src="script.js"></script>
+</body>
+</html>
