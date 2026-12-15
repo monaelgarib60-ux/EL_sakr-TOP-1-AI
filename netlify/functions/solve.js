@@ -1,155 +1,98 @@
+
 exports.handler = async (event) => {
   const headers = {
-    "Content-Type": "application/json; charset=utf-8",
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "Content-Type",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Content-Type": "application/json",
+    "Access-Control-Allow-Origin": "*"
   };
 
+  const send = (statusCode, data) => ({
+    statusCode,
+    headers,
+    body: JSON.stringify(data)
+  });
+
   if (event.httpMethod === "OPTIONS") {
-    return { statusCode: 204, headers, body: "" };
+    return send(200, { message: "OK" });
   }
 
   if (event.httpMethod !== "POST") {
-    return {
-      statusCode: 405,
-      headers,
-      body: JSON.stringify({ error: "الطريقة غير مسموحة. استخدم POST." }),
-    };
+    return send(405, { error: "Method not allowed" });
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || !apiKey.trim()) {
-    return {
-      statusCode: 500,
-      headers,
-      body: JSON.stringify({
-        error: "مفتاح GEMINI_API_KEY غير مضبوط في إعدادات Netlify.",
-      }),
-    };
-  }
-
-  let body;
   try {
-    body = event.body ? JSON.parse(event.body) : {};
-  } catch (err) {
-    return {
-      statusCode: 400,
-      headers,
-      body: JSON.stringify({ error: "صيغة البيانات المرسلة غير صالحة (JSON)." }),
-    };
-  }
+    const apiKey = process.env.GEMINI_API_KEY;
 
-  const question =
-    typeof body.question === "string"
-      ? body.question.trim()
-      : typeof body.prompt === "string"
-      ? body.prompt.trim()
-      : typeof body.message === "string"
-      ? body.message.trim()
-      : "";
-
-  const imageData = body.image || body.imageBase64 || body.file || null;
-
-  if (!question && !imageData) {
-    return {
-      statusCode: 400,
-      headers,
-      body: JSON.stringify({
-        error: "من فضلك اكتب سؤالًا أو أرفق صورة قبل الضغط على زر الإجابة.",
-      }),
-    };
-  }
-
-  const parts = [];
-
-  if (question) {
-    parts.push({ text: question });
-  } else {
-    parts.push({
-      text: "اشرح محتوى الصورة وأجب عن أي سؤال ظاهر فيها باللغة العربية بوضوح ودقة.",
-    });
-  }
-
-  if (imageData) {
-    let base64Str = "";
-    let mimeType =
-      typeof body.mimeType === "string" && body.mimeType.trim()
-        ? body.mimeType.trim()
-        : typeof body.imageType === "string" && body.imageType.trim()
-        ? body.imageType.trim()
-        : "image/jpeg";
-
-    if (typeof imageData === "string") {
-      const dataUrlMatch = imageData.match(/^data:([^;]+);base64,(.+)$/s);
-      if (dataUrlMatch) {
-        mimeType = dataUrlMatch[1];
-        base64Str = dataUrlMatch[2];
-      } else {
-        base64Str = imageData.replace(/\s+/g, "");
-      }
-    } else if (typeof imageData === "object") {
-      base64Str =
-        typeof imageData.base64 === "string"
-          ? imageData.base64
-          : typeof imageData.data === "string"
-          ? imageData.data
-          : "";
-      if (typeof imageData.mimeType === "string" && imageData.mimeType.trim()) {
-        mimeType = imageData.mimeType.trim();
-      } else if (typeof imageData.type === "string" && imageData.type.trim()) {
-        mimeType = imageData.type.trim();
-      }
-      const nestedMatch = base64Str.match(/^data:([^;]+);base64,(.+)$/s);
-      if (nestedMatch) {
-        mimeType = nestedMatch[1];
-        base64Str = nestedMatch[2];
-      } else {
-        base64Str = base64Str.replace(/\s+/g, "");
-      }
-    }
-
-    if (base64Str) {
-      parts.push({
-        inlineData: {
-          mimeType,
-          data: base64Str,
-        },
+    if (!apiKey) {
+      return send(500, {
+        error: "مفتاح Gemini غير موجود في إعدادات Netlify."
       });
     }
-  }
 
-  const model = "gemini-2.5-flash";
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
-    apiKey.trim()
-  )}`;
+    let body;
 
-  try {
-    const geminiResponse = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [
-            {
-              text: "أنت مساعد ذكي لمشروع EL_sakr TOP 1 AI. أجب باللغة العربية الفصحى الواضحة أو العربية المبسطة المفهومة بدقة ومنطق، ونظّم إجابتك بخطوات واضحة عند الحاجة.",
-            },
-          ],
-        },
-        contents: [
-          {
-            role: "user",
-            parts,
-          },
-        ],
-      }),
-    });
-
-    const rawText = await geminiResponse.text();
-    let geminiData;
     try {
-      geminiData = rawText ? JSON.parse(rawText) : {};
-    } catch (parseErr) {
-      return {
-        statusCode: 502,
-        headers,
+      body = JSON.parse(event.body || "{}");
+    } catch {
+      return send(400, { error: "بيانات الطلب غير صحيحة." });
+    }
+
+    const question = body.question;
+
+    if (!question || typeof question !== "string" || !question.trim()) {
+      return send(400, { error: "اكتب السؤال أولاً." });
+    }
+
+    const response = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/interactions",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey
+        },
+        body: JSON.stringify({
+          model: "gemini-3.8-flash",
+          input: question.trim()
+        })
+      }
+    );
+
+    const raw = await response.text();
+    let data;
+
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      return send(502, {
+        error: "استجابة Gemini غير مفهومة."
+      });
+    }
+
+    if (!response.ok) {
+      return send(response.status, {
+        error: data.error?.message || "حدث خطأ أثناء الاتصال بـ Gemini."
+      });
+    }
+
+    const answer = (data.steps || [])
+      .filter(step => step.type === "model_output")
+      .flatMap(step => step.content || [])
+      .filter(item => item.type === "text")
+      .map(item => item.text || "")
+      .join("\n")
+      .trim();
+
+    if (!answer) {
+      return send(502, {
+        error: "Gemini لم يرجع إجابة نصية."
+      });
+    }
+
+    return send(200, { answer });
+
+  } catch (error) {
+    return send(500, {
+      error: "حدث خطأ في الخادم: " + error.message
+    });
+  }
+};
