@@ -1,30 +1,45 @@
 
 exports.handler = async (event) => {
+  const headers = {
+    "Content-Type": "application/json; charset=utf-8",
+    "Access-Control-Allow-Origin": "*"
+  };
+
+  const reply = (statusCode, data) => ({
+    statusCode,
+    headers,
+    body: JSON.stringify(data)
+  });
+
+  if (event.httpMethod === "OPTIONS") {
+    return reply(200, { ok: true });
+  }
+
   if (event.httpMethod !== "POST") {
-    return {
-      statusCode: 405,
-      body: JSON.stringify({
-        error: "Method not allowed"
-      })
-    };
+    return reply(405, { error: "طريقة الطلب غير مسموحة" });
   }
 
   try {
-    const { question } = JSON.parse(event.body || "{}");
+    let body;
 
-    if (!question || !question.trim()) {
-      return {
-        statusCode: 400,
-        body: JSON.stringify({
-          error: "اكتب السؤال أولاً"
-        })
-      };
+    try {
+      body = JSON.parse(event.body || "{}");
+    } catch {
+      return reply(400, { error: "بيانات السؤال غير صحيحة" });
+    }
+
+    const question = body.question;
+
+    if (typeof question !== "string" || !question.trim()) {
+      return reply(400, { error: "اكتب السؤال أولاً" });
     }
 
     const apiKey = process.env.OPENAI_API_KEY;
 
     if (!apiKey) {
-      throw new Error("مفتاح API غير مضبوط");
+      return reply(500, {
+        error: "مفتاح OPENAI_API_KEY غير مضبوط في Netlify"
+      });
     }
 
     const response = await fetch(
@@ -37,17 +52,26 @@ exports.handler = async (event) => {
         },
         body: JSON.stringify({
           model: "gpt-4.1-mini",
-          input: question
+          input: question.trim()
         })
       }
     );
 
-    const data = await response.json();
+    const raw = await response.text();
+
+    let data;
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      return reply(502, {
+        error: "محرك الذكاء الاصطناعي أرسل استجابة غير مفهومة"
+      });
+    }
 
     if (!response.ok) {
-      throw new Error(
-        data.error?.message || "حدث خطأ في الاتصال"
-      );
+      return reply(response.status, {
+        error: data.error?.message || "فشل الاتصال بمحرك الذكاء الاصطناعي"
+      });
     }
 
     const answer = (data.output || [])
@@ -56,20 +80,19 @@ exports.handler = async (event) => {
       .map(item => item.text)
       .join("\n");
 
-    return {
-      statusCode: 200,
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({ answer })
-    };
+    if (!answer) {
+      return reply(502, {
+        error: "لم يتم العثور على إجابة في رد المحرك"
+      });
+    }
+
+    return reply(200, { answer });
 
   } catch (error) {
-    return {
-      statusCode: 500,
-      body: JSON.stringify({
-        error: error.message
-      })
-    };
+    console.error("Solve function error:", error);
+
+    return reply(500, {
+      error: "حدث خطأ داخلي أثناء معالجة السؤال"
+    });
   }
 };
