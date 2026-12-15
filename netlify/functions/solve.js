@@ -1,98 +1,155 @@
-
 exports.handler = async (event) => {
   const headers = {
     "Content-Type": "application/json; charset=utf-8",
-    "Access-Control-Allow-Origin": "*"
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
   };
 
-  const reply = (statusCode, data) => ({
-    statusCode,
-    headers,
-    body: JSON.stringify(data)
-  });
-
   if (event.httpMethod === "OPTIONS") {
-    return reply(200, { ok: true });
+    return { statusCode: 204, headers, body: "" };
   }
 
   if (event.httpMethod !== "POST") {
-    return reply(405, { error: "طريقة الطلب غير مسموحة" });
+    return {
+      statusCode: 405,
+      headers,
+      body: JSON.stringify({ error: "الطريقة غير مسموحة. استخدم POST." }),
+    };
   }
 
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || !apiKey.trim()) {
+    return {
+      statusCode: 500,
+      headers,
+      body: JSON.stringify({
+        error: "مفتاح GEMINI_API_KEY غير مضبوط في إعدادات Netlify.",
+      }),
+    };
+  }
+
+  let body;
   try {
-    let body;
+    body = event.body ? JSON.parse(event.body) : {};
+  } catch (err) {
+    return {
+      statusCode: 400,
+      headers,
+      body: JSON.stringify({ error: "صيغة البيانات المرسلة غير صالحة (JSON)." }),
+    };
+  }
 
-    try {
-      body = JSON.parse(event.body || "{}");
-    } catch {
-      return reply(400, { error: "بيانات السؤال غير صحيحة" });
-    }
+  const question =
+    typeof body.question === "string"
+      ? body.question.trim()
+      : typeof body.prompt === "string"
+      ? body.prompt.trim()
+      : typeof body.message === "string"
+      ? body.message.trim()
+      : "";
 
-    const question = body.question;
+  const imageData = body.image || body.imageBase64 || body.file || null;
 
-    if (typeof question !== "string" || !question.trim()) {
-      return reply(400, { error: "اكتب السؤال أولاً" });
-    }
+  if (!question && !imageData) {
+    return {
+      statusCode: 400,
+      headers,
+      body: JSON.stringify({
+        error: "من فضلك اكتب سؤالًا أو أرفق صورة قبل الضغط على زر الإجابة.",
+      }),
+    };
+  }
 
-    const apiKey = process.env.OPENAI_API_KEY;
+  const parts = [];
 
-    if (!apiKey) {
-      return reply(500, {
-        error: "مفتاح OPENAI_API_KEY غير مضبوط في Netlify"
-      });
-    }
-
-    const response = await fetch(
-      "https://api.openai.com/v1/responses",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${apiKey}`
-        },
-        body: JSON.stringify({
-          model: "gpt-4.1-mini",
-          input: question.trim()
-        })
-      }
-    );
-
-    const raw = await response.text();
-
-    let data;
-    try {
-      data = JSON.parse(raw);
-    } catch {
-      return reply(502, {
-        error: "محرك الذكاء الاصطناعي أرسل استجابة غير مفهومة"
-      });
-    }
-
-    if (!response.ok) {
-      return reply(response.status, {
-        error: data.error?.message || "فشل الاتصال بمحرك الذكاء الاصطناعي"
-      });
-    }
-
-    const answer = (data.output || [])
-      .flatMap(item => item.content || [])
-      .filter(item => item.type === "output_text")
-      .map(item => item.text)
-      .join("\n");
-
-    if (!answer) {
-      return reply(502, {
-        error: "لم يتم العثور على إجابة في رد المحرك"
-      });
-    }
-
-    return reply(200, { answer });
-
-  } catch (error) {
-    console.error("Solve function error:", error);
-
-    return reply(500, {
-      error: "حدث خطأ داخلي أثناء معالجة السؤال"
+  if (question) {
+    parts.push({ text: question });
+  } else {
+    parts.push({
+      text: "اشرح محتوى الصورة وأجب عن أي سؤال ظاهر فيها باللغة العربية بوضوح ودقة.",
     });
   }
-};
+
+  if (imageData) {
+    let base64Str = "";
+    let mimeType =
+      typeof body.mimeType === "string" && body.mimeType.trim()
+        ? body.mimeType.trim()
+        : typeof body.imageType === "string" && body.imageType.trim()
+        ? body.imageType.trim()
+        : "image/jpeg";
+
+    if (typeof imageData === "string") {
+      const dataUrlMatch = imageData.match(/^data:([^;]+);base64,(.+)$/s);
+      if (dataUrlMatch) {
+        mimeType = dataUrlMatch[1];
+        base64Str = dataUrlMatch[2];
+      } else {
+        base64Str = imageData.replace(/\s+/g, "");
+      }
+    } else if (typeof imageData === "object") {
+      base64Str =
+        typeof imageData.base64 === "string"
+          ? imageData.base64
+          : typeof imageData.data === "string"
+          ? imageData.data
+          : "";
+      if (typeof imageData.mimeType === "string" && imageData.mimeType.trim()) {
+        mimeType = imageData.mimeType.trim();
+      } else if (typeof imageData.type === "string" && imageData.type.trim()) {
+        mimeType = imageData.type.trim();
+      }
+      const nestedMatch = base64Str.match(/^data:([^;]+);base64,(.+)$/s);
+      if (nestedMatch) {
+        mimeType = nestedMatch[1];
+        base64Str = nestedMatch[2];
+      } else {
+        base64Str = base64Str.replace(/\s+/g, "");
+      }
+    }
+
+    if (base64Str) {
+      parts.push({
+        inlineData: {
+          mimeType,
+          data: base64Str,
+        },
+      });
+    }
+  }
+
+  const model = "gemini-2.5-flash";
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+    apiKey.trim()
+  )}`;
+
+  try {
+    const geminiResponse = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [
+            {
+              text: "أنت مساعد ذكي لمشروع EL_sakr TOP 1 AI. أجب باللغة العربية الفصحى الواضحة أو العربية المبسطة المفهومة بدقة ومنطق، ونظّم إجابتك بخطوات واضحة عند الحاجة.",
+            },
+          ],
+        },
+        contents: [
+          {
+            role: "user",
+            parts,
+          },
+        ],
+      }),
+    });
+
+    const rawText = await geminiResponse.text();
+    let geminiData;
+    try {
+      geminiData = rawText ? JSON.parse(rawText) : {};
+    } catch (parseErr) {
+      return {
+        statusCode: 502,
+        headers,
